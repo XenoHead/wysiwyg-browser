@@ -2,11 +2,11 @@
 
 [F0T MAPS]
 [FORMATS]
-[{"name":"Cassette","qty":"1","descriptions":["Album","Reissue"]}]
+[{"name":"CD","qty":"1","descriptions":["Album"]}]
 [NOTES]
-title: Hiroshima - Hiroshima
-formats[0].name: Cassette
-formats[0].descriptions: Album, Reissue
+title: Secrets She Kept - Requiems To Midnight, Woe
+formats[0].name: CD
+formats[0].descriptions: Album
 vinyl entries: 0
 country: US
-released: 
+released: 2005

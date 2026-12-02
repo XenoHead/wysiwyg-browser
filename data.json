@@ -7,11 +7,13 @@
         "Used Good",
         "Sealed",
         "Factory New In Resealable Plastic Sleeve",
-        "Used Like New (NM-)"
+        "Used Like New (NM-)",
+        "Factory New Not Sealed In PVC Sleeve"
     ],
     "Packaging Feature": [
         "Featuring Sticker",
         "Hype Sticker",
+        "RSD Black Friday Sticker",
         "Parental Advisory Sticker",
         "Security Strip",
         "OBI",
@@ -19,7 +21,8 @@
         "O-Card",
         "Slipcase",
         "Generic Sleeve",
-        "RSD Hype Strip"
+        "RSD Hype Strip",
+        "Parental Advisory Label"
     ],
     "Format Tags": [
         "Remastered",
@@ -145,11 +148,11 @@
         "Cardsleeve",
         "Card Sleeve",
         "Cardboard Sleeve",
-        "PVC",
         "Jewel Case",
         "Jcard",
         "Q-Pack",
-        "Lenticular Cover"
+        "Lenticular Cover",
+        "PVC Sleeve"
     ],
     "Sleeve/Artwork/Insert Condition": [
         "Very Good",
@@ -256,6 +259,7 @@
         "200 gram",
         "140g",
         "140 Gram",
-        "140 gram"
+        "140 gram",
+        "180 g"
     ]
 }
