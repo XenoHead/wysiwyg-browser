@@ -14,6 +14,10 @@ REM   !run-walmart.bat 8010       start on 8010 instead
 REM   !run-walmart.bat -n         start without opening a browser
 REM   !run-walmart.bat 8010 -n    both
 REM
+REM Any previous standalone server (any python running "-m WalmartAPI") is
+REM killed first: FastAPI registers its routes at startup, so an old process
+REM keeps answering the new page with "Not Found" until it is restarted.
+REM
 REM Credentials are read from .env in this folder. If the port is busy, uvicorn
 REM says so ("error while attempting to bind on address") and this window stays
 REM open on the PAUSE below.
@@ -33,6 +37,11 @@ IF NOT EXIST "WalmartAPI\__main__.py" GOTO :nopackage
 
 REM Do not inherit a PYTHONPATH that could shadow the package (same as !run.bat).
 SET "PYTHONPATH="
+
+REM Kill a previous standalone server so code changes take effect. The HTML is
+REM re-read per request, but routes are only registered when the process starts.
+powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | Where-Object { $_.CommandLine -match 'WalmartAPI' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >NUL 2>&1
+ping -n 2 127.0.0.1 >NUL
 
 ECHO ===============================================================
 ECHO  WalmartAPI standalone  ^(not part of the main WYSIWYG app^)

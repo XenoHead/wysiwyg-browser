@@ -1,7 +1,7 @@
 {
     "manifest_version": 3,
     "name": "WYSIWYG Scraper",
-    "version": "1.6",
+    "version": "1.8",
     "description": "Right-click a Discogs link and send it to the WYSIWYG tool.",
     "permissions": [
         "contextMenus",
@@ -12,7 +12,9 @@
     ],
     "host_permissions": [
         "http://127.0.0.1:8008/*",
-        "http://localhost:8008/*"
+        "http://localhost:8008/*",
+        "http://127.0.0.1:8009/*",
+        "http://localhost:8009/*"
     ],
     "background": {
         "service_worker": "background.js"

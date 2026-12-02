@@ -2,11 +2,11 @@
 
 [F0T MAPS]
 [FORMATS]
-[{"name":"CD","qty":"1","descriptions":["Album","Stereo"]}]
+[{"name":"Cassette","qty":"1","descriptions":["Album","Reissue"]}]
 [NOTES]
-title: Richard Smallwood with Vision - Journey: Live In New York
-formats[0].name: CD
-formats[0].descriptions: Album, Stereo
+title: Hiroshima - Hiroshima
+formats[0].name: Cassette
+formats[0].descriptions: Album, Reissue
 vinyl entries: 0
 country: US
 released: 

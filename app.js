@@ -159,6 +159,7 @@ function setupEventListeners() {
     addClickListener('runUberPasteBtn', runUberPaste);
     addClickListener('runWysiScanBtn', runWysiScan);
     addClickListener('addsAmazonBtn', openAddsAmazon);
+    addClickListener('addsWalmartBtn', openAddsWalmart);
     addClickListener('hotkeysBtn', openHotkeysModal);
     addClickListener('themeBtn', toggleTheme);
     addClickListener('refreshBtn', () => location.reload(true));
@@ -274,20 +275,36 @@ function setupEventListeners() {
 
             if (ct > 0) {
                 document.getElementById('calcCompTotal').value = ct.toFixed(2); // This is auto-calculated, no need to save
-                document.getElementById('calcOurPrice').value = (ct - 9).toFixed(2);
+                document.getElementById('calcOurPrice').value = normalizeOurPrice(ct - 9);
+                updateOurTotal();
             } else {
                 document.getElementById('calcCompTotal').value = '';
                 document.getElementById('calcOurPrice').value = '';
+                document.getElementById('calcOurTotal').value = '';
             }
         });
     });
+    const ourShipEl = document.getElementById('calcOurShip');
+    if (ourShipEl) {
+        ourShipEl.addEventListener('input', () => {
+            localStorage.setItem('wysiwyg_calc_our_ship', ourShipEl.value);
+            updateOurTotal();
+        });
+    }
     const ourPriceEl = document.getElementById('calcOurPrice');
     if (ourPriceEl) {
         ourPriceEl.addEventListener('input', () => {
             localStorage.setItem('wysiwyg_calc_our_price', ourPriceEl.value);
+            updateOurTotal();
+        });
+        ourPriceEl.addEventListener('change', () => {
+            const fixed = normalizeOurPrice(ourPriceEl.value);
+            if (fixed) { ourPriceEl.value = fixed; }
+            localStorage.setItem('wysiwyg_calc_our_price', ourPriceEl.value);
+            updateOurTotal();
         });
     }
-    ['calcCondition', 'calcCompPrice', 'calcCompShip', 'calcOurPrice'].forEach(id => {
+    ['calcCondition', 'calcCompPrice', 'calcCompShip', 'calcOurPrice', 'calcOurShip'].forEach(id => {
         document.getElementById(id)?.addEventListener('keypress', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
@@ -418,7 +435,18 @@ function setupEventListeners() {
     // --- Output Area ---
     addClickListener('copySkuBtn', (e) => copyField('outputSku', e.currentTarget));
     addClickListener('copyDescBtn', (e) => copyField('outputDesc', e.currentTarget));
-    addClickListener('copyOurPriceBtn', (e) => copyField('calcOurPrice', e.currentTarget));
+    addClickListener('copyOurPriceBtn', (e) => {
+        const el = document.getElementById('calcOurPrice');
+        if (el) {
+            const fixed = normalizeOurPrice(el.value);
+            if (fixed) {
+                el.value = fixed;
+                localStorage.setItem('wysiwyg_calc_our_price', fixed);
+                updateOurTotal();
+            }
+        }
+        copyField('calcOurPrice', e.currentTarget);
+    });
     addClickListener('openListingsFolderBtn', openListingsFolder);
     addClickListener('reportsBtn', openReportsModal);
     addClickListener('aboutBtn', () => fetch('/show-about', { method: 'POST' }));
@@ -474,6 +502,78 @@ async function runUberPaste() {
 
 let _addsAmazonWindow = null;
 let _addsDiscogsWindow = null;
+let _addsWalmartWindow = null;
+
+const WALMART_API_DEFAULT_BASE = 'http://127.0.0.1:8009';
+
+function walmartApiBase() {
+    let base = WALMART_API_DEFAULT_BASE;
+    try {
+        const saved = localStorage.getItem('wysiwyg_walmart_api_base');
+        if (saved) base = saved.replace(/\/+$/, '');
+    } catch (e) { /* ignore */ }
+    return base;
+}
+
+function walmartAddsUrl(sku, discogsUrl, upc, description) {
+    const base = walmartApiBase();
+    const params = [];
+    if (sku) params.push('sku=' + encodeURIComponent(sku));
+    if (discogsUrl) params.push('discogs=' + encodeURIComponent(discogsUrl));
+    if (upc) params.push('upc=' + encodeURIComponent(upc));
+    if (description) params.push('desc=' + encodeURIComponent(description));
+    return base + '/walmart-api' + (params.length ? '?' + params.join('&') : '');
+}
+
+async function openAddsWalmart() {
+    try {
+        const skuEl = document.getElementById('outputSku');
+        const sku = ((skuEl && skuEl.value) || '').trim();
+        // Hand over whatever Discogs page the main window is showing; the
+        // Walmart page uses it for the Discogs lookup instead of guessing.
+        const urlEl = document.getElementById('discogsUrlInput');
+        let discogsUrl = ((urlEl && urlEl.value) || '').trim();
+        if (!discogsUrl) {
+            try { discogsUrl = (localStorage.getItem('wysiwyg_last_discogs_url') || '').trim(); } catch (e) { /* ignore */ }
+        }
+        // Barcode and description travel with it, so the UPC box fills and the
+        // Site description matches what WYSIWYG generated.
+        let upc = '';
+        try { upc = (localStorage.getItem('wysiwyg_current_barcode') || '').trim(); } catch (e) { /* ignore */ }
+        if (!upc) {
+            let lastItem = '';
+            try { lastItem = (localStorage.getItem('wysiwyg_current_item') || '').trim(); } catch (e) { /* ignore */ }
+            const match = lastItem.match(/(?:^| - )(\d{8,14})(?= -\$[\d.]+$|$)/);
+            if (match) upc = match[1];
+        }
+        const descEl = document.getElementById('outputDesc');
+        const description = ((descEl && descEl.value) || '').trim();
+        try {
+            await fetch(walmartApiBase() + '/walmart-api', { mode: 'no-cors', cache: 'no-store' });
+        } catch (e) {
+            customAlert('Walmart Adds is not running on ' + walmartApiBase() +
+                        '. Start !run-walmart.bat (port 8009) first.');
+            return;
+        }
+        const url = walmartAddsUrl(sku, discogsUrl, upc, description);
+        // Reload an open window too: the page is re-read from disk, and the SKU
+        // has to follow whatever WYSIWYG generated since the last open.
+        if (_addsWalmartWindow && !_addsWalmartWindow.closed) {
+            try { _addsWalmartWindow.location.href = url; } catch (e) { /* ignore */ }
+            _addsWalmartWindow.focus();
+            return;
+        }
+        _addsWalmartWindow = window.open(url, 'WalmartAddsWindow', 'width=1200,height=900,resizable=yes,scrollbars=yes,status=yes');
+        if (_addsWalmartWindow) {
+            _addsWalmartWindow.focus();
+        } else {
+            customAlert('Popup window was blocked by the browser. Please allow popups for this site.');
+        }
+    } catch (e) {
+        customAlert('Failed to open Adds > Walmart: ' + e);
+    }
+}
+
 async function openAddsAmazon() {
     try {
         const url = '/adds/amazon';
@@ -1583,6 +1683,8 @@ async function openCalcModal() {
     document.getElementById('calcCompPrice').value = localStorage.getItem('wysiwyg_calc_comp_price') || '';
     document.getElementById('calcCompShip').value = localStorage.getItem('wysiwyg_calc_comp_ship') || '';
     document.getElementById('calcOurPrice').value = localStorage.getItem('wysiwyg_calc_our_price') || '';
+    document.getElementById('calcOurShip').value =
+        localStorage.getItem('wysiwyg_calc_our_ship') || String(CALC_DEFAULT_SHIP);
 
     if (!costCalcData) {
         // Load condition data only once
@@ -1609,24 +1711,47 @@ function closeCalcModal() {
     document.getElementById('calcCompTotal').value = '';
     document.getElementById('calcOurTotal').value = '';
 }
+const CALC_DEFAULT_SHIP = 7;
+
+// Prices always end in .98: 16.99 -> 16.98, 24.49 -> 24.98.
+function normalizeOurPrice(value) {
+    const n = parseFloat(String(value == null ? '' : value).replace(/[^0-9.\-]/g, ''));
+    if (!isFinite(n) || n <= 0) return '';
+    return (Math.floor(n) + 0.98).toFixed(2);
+}
+
+function getOurShip() {
+    const el = document.getElementById('calcOurShip');
+    const n = parseFloat(el && el.value);
+    return isFinite(n) && n >= 0 ? n : CALC_DEFAULT_SHIP;
+}
+
+function updateOurTotal() {
+    const ourEl = document.getElementById('calcOurPrice');
+    const totalEl = document.getElementById('calcOurTotal');
+    if (!totalEl) return;
+    const price = parseFloat(ourEl && ourEl.value);
+    totalEl.value = isFinite(price) && price > 0 ? (price + getOurShip()).toFixed(2) : '';
+}
+
 function runCalculator() {
     const condition = document.getElementById('calcCondition').value;
     const compPrice = parseFloat(document.getElementById('calcCompPrice').value) || 0;
     const compShip = parseFloat(document.getElementById('calcCompShip').value) || 0;
     const compTotal = compPrice + compShip;
 
-    let ourPrice = parseFloat(document.getElementById('calcOurPrice').value);
-
     if (condition === "Like New") {
         document.getElementById('calcCompTotal').value = compTotal.toFixed(2);
-
-        if (isNaN(ourPrice)) {
-            ourPrice = compTotal - 9;
-            document.getElementById('calcOurPrice').value = ourPrice.toFixed(2);
-        }
-
-        document.getElementById('calcOurTotal').value = (ourPrice + 7).toFixed(2);
     }
+
+    const ourEl = document.getElementById('calcOurPrice');
+    let ourPrice = parseFloat(ourEl.value);
+    if (isNaN(ourPrice)) {
+        ourPrice = compTotal - 9;
+    }
+    ourEl.value = normalizeOurPrice(ourPrice);
+    localStorage.setItem('wysiwyg_calc_our_price', ourEl.value);
+    updateOurTotal();
 }
 
 // --- PERSISTENT VARIABLE CONDITIONS ---
@@ -3885,6 +4010,8 @@ function clearCurrentItem() {
     const el = document.getElementById('currentItem');
     if (el) { el.innerHTML = '&nbsp;'; el.style.opacity = '0.55'; }
     try { localStorage.removeItem(CURRENT_ITEM_KEY); } catch (e) {}
+    try { localStorage.removeItem('wysiwyg_current_barcode'); } catch (e) {}
+    try { localStorage.removeItem('wysiwyg_current_price'); } catch (e) {}
 }
 
 function shutdownApp() {

@@ -1675,6 +1675,7 @@ async def scrape_discogs(url: str = Form(...)):
     release_id = None  
     is_master = False
     from_marketplace = False
+    listing_data = None
     match = re.search(r'release/(\d+)', url)
     if match: release_id = match.group(1)
 
@@ -1686,7 +1687,8 @@ async def scrape_discogs(url: str = Form(...)):
                 from_marketplace = True
                 l_resp = await client.get(f"https://api.discogs.com/marketplace/listings/{match_listing.group(1)}", headers=HEADERS)
                 if l_resp.status_code == 200: 
-                    release_id = str(l_resp.json().get('release', {}).get('id', ''))
+                    listing_data = l_resp.json()
+                    release_id = str(listing_data.get('release', {}).get('id', ''))
             
             # Check for Master Release URL (master/12345)
             if not release_id:
@@ -1965,7 +1967,48 @@ async def scrape_discogs(url: str = Form(...)):
             # Prepare data for JS injection (JSON encoded to handle special chars/newlines safely)
             json_raw_text = json.dumps(raw_text_tool).replace("</", "<\\/")
             json_tracklist = json.dumps(tracklist_str).replace("</", "<\\/")
-            json_item_title = json.dumps(f"{artist} - {album}").replace("</", "<\\/")
+
+            # Blue-bar title: ARTIST - TITLE - BARCODE -$PRICE
+            # Barcode prefers the Discogs "Barcode (Scanned)" identifier and
+            # falls back to a plain "Barcode"; spaces/dashes are stripped so a
+            # UPC shows as one number (0 7777-90544-4 2 -> 077779054442).
+            barcode = ""
+            barcode_fallback = ""
+            for ident in data.get('identifiers') or []:
+                if not isinstance(ident, dict):
+                    continue
+                if str(ident.get('type') or '').strip().lower() != 'barcode':
+                    continue
+                raw_value = str(ident.get('value') or '')
+                digits = re.sub(r'\D', '', raw_value)
+                value = digits if len(digits) >= 8 else re.sub(r'[^0-9A-Za-z]', '', raw_value)
+                if not value:
+                    continue
+                if 'scanned' in str(ident.get('description') or '').lower():
+                    barcode = value
+                    break
+                if not barcode_fallback:
+                    barcode_fallback = value
+            barcode = barcode or barcode_fallback
+
+            price_text = ""
+            price = listing_data.get('price') if isinstance(listing_data, dict) else None
+            if isinstance(price, dict):
+                price = price.get('value')
+            try:
+                if price not in (None, ""):
+                    price_text = f"{float(price):.2f}"
+            except (TypeError, ValueError):
+                price_text = ""
+
+            item_title = f"{artist} - {album}"
+            if barcode:
+                item_title += f" - {barcode}"
+            if price_text:
+                item_title += f" -${price_text}"
+            json_item_title = json.dumps(item_title).replace("</", "<\\/")
+            json_barcode = json.dumps(barcode).replace("</", "<\\/")
+            json_price = json.dumps(price_text).replace("</", "<\\/")
 
             response_content = f"""
             <script>
@@ -2029,6 +2072,12 @@ async def scrape_discogs(url: str = Form(...)):
                     if (typeof setCurrentItem === 'function') {{
                         setCurrentItem({json_item_title});
                     }}
+                    // Expose the barcode/price so the Walmart Adds menu can carry
+                    // them across without re-scraping.
+                    try {{
+                        localStorage.setItem('wysiwyg_current_barcode', {json_barcode});
+                        localStorage.setItem('wysiwyg_current_price', {json_price});
+                    }} catch (e) {{}}
                     // COLOUR ENGINE: the vinyl colour phrase comes from
                     // f0t_last.txt, so load it (and the dictionaries) before the
                     // builder parses. Everything else runs as it always did.

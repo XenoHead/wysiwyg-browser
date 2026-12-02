@@ -1,15 +1,5 @@
 [
   {
-    "key": "Drifters_1.jpg||Drifters_2.jpg||Drifters_3.jpg",
-    "files": [
-      "Drifters_3.jpg",
-      "Drifters_1.jpg",
-      "Drifters_2.jpg"
-    ],
-    "output": "Release:\nArtist: The Drifters\nAlbum Title: The Very Best Of The Drifters\nRelease Date: 1993\nLabel: Rhino Records / Atlantic Recording Corp.\nCatalog Number: R4 71211\n\nTracks:\nA1 - There Goes My Baby\nA2 - (If You Cry) True Love, True Love\nA3 - Dance With Me\nA4 - This Magic Moment\nA5 - Save The Last Dance For Me\nA6 - I Count The Tears\nB1 - Some Kind Of Wonderful\nB2 - Up On The Roof\nB3 - On Broadway\nB4 - Under The Boardwalk\nB5 - I've Got Sand In My Shoes\nB6 - Saturday Night At The Movies\n\nExtra:\nBarcode: 0 8122-71211-4 3\nCopyright: This Compilation ℗ 1993 Atlantic Recording Corp. © 1993 Rhino Records Inc., 10635 Santa Monica Blvd., Los Angeles, CA 90025\nAudio System: Dolby HX Pro B NR\nPlant Code: SR\n\nMedia Description:\nShell Type: Clear Cassette\nShell Texture: Smooth\nTiming Window: Plain Blank Window\nShell Color: Clear\nInk Color: White\nBinding: Screws\nStamps: SR",
-    "ts": "2026-11-16T18:35:24"
-  },
-  {
     "key": "Cypress_1.jpg||Cypress_2.jpg||Cypress_3.jpg",
     "files": [
       "Cypress_3.jpg",
@@ -28,5 +18,15 @@
     ],
     "output": "Release:\nArtist: Al Jarreau\nAlbum Title: Breakin' Away\nLabel: Warner Bros. Records Inc.\nCatalog Number: M5 3576\nRelease Date: 1981\n\nTracks:\nA1 - Closer To Your Love\nA2 - My Old Friend\nA3 - We're In This Love Together\nA4 - Easy\nA5 - Our Love\nB1 - Breakin' Away\nB2 - Roof Garden\nB3 - (Round, Round, Round) Blue Rondo A La Turk\nB4 - Teach Me Tonight\n\nExtra:\nNotes: Blank Tape At End Of Side Two Is Necessary To Duplicate Sequence Of L.P.\nProducer: Jay Graydon\nCopyright: © ℗ 1981 Warner Bros. Records Inc.\nAudio Format: Dolby System",
     "ts": "2026-11-16T18:58:07"
+  },
+  {
+    "key": "Hiroshima_1.jpg||Hiroshima_2.jpg||Hiroshima_3.jpg",
+    "files": [
+      "Hiroshima_1.jpg",
+      "Hiroshima_2.jpg",
+      "Hiroshima_3.jpg"
+    ],
+    "output": "Release:\nBand/Artist: Hiroshima\nAlbum Title: Hiroshima\nRelease Date: 1979\nLabel: Arista / BMG Special Products\nCatalog Number: 755174692345\n\nTracks:\nA1 - Lion Dance\nA2 - Roomful Of Mirrors\nA3 - Kokoro\nA4 - Long Time Love\nB1 - Da-Da\nB2 - Never, Ever\nB3 - Holidays\nB4 - Taiko Song\n\nExtra:\nPhonographic Copyright: ℗ 1979 Arista Records, Inc.\nCopyright: © 1979 Arista Records, Inc.\nTrademark Text: The BMG Logo Is A Trademark Of BMG Music.\nManufactured By: BMG Special Products, A Unit Of BMG Music.\nPrinted In: U.S.A.\nWebsite: www.click2music.com/sp\nWebsite: www.arista.com\nBarcode: 7 55174 69234 5\n\nMedia Description:\nShell Type/Style: Clear Shell\nShell Texture: Smooth\nTiming Window: Hatch Marks\nShell Color: Clear / Black Slipsheet\nInk Color: White\nBinding: Sonic Weld\nStamps: None",
+    "ts": "2026-12-01T17:49:47"
   }
 ]

@@ -144,14 +144,18 @@
                     <label class="form-label">Our $:</label>
                     <input type="text" id="calcOurPrice" class="full-width-input">
                 </div>
-                <div style="display:flex; align-items:flex-end; justify-content:center;">
-                    <button id="copyOurPriceBtn" class="btn-search"
-                        style="padding: 8px 12px; font-size: 12px; width: 100%; max-width: 120px;">Copy</button>
+                <div>
+                    <label class="form-label">Our Ship:</label>
+                    <input type="text" id="calcOurShip" class="full-width-input" placeholder="7">
                 </div>
                 <div>
                     <label class="form-label">Our Total:</label>
                     <input type="text" id="calcOurTotal" class="full-width-input" readonly
                         style="background: #e9ecef; color: black; cursor: text;">
+                </div>
+                <div style="display:flex; align-items:flex-end; justify-content:center;">
+                    <button id="copyOurPriceBtn" class="btn-search"
+                        style="padding: 8px 12px; font-size: 12px; width: 100%; max-width: 120px;">Copy</button>
                 </div>
                 <div class="modal-actions" style="margin-top: 15px; grid-column: span 2;">
                     <button id="calculateBtn" class="btn-search" style="width: 100%;">Calculate</button>
@@ -696,6 +700,7 @@
             <button id="runUberPasteBtn" class="drawer-btn"><span class="drawer-ico">📋</span> UberPaste</button>
             <button id="runWysiScanBtn" class="drawer-btn"><span class="drawer-ico">🔍</span> WysiScan</button>
             <button id="addsAmazonBtn" class="drawer-btn"><span class="drawer-ico">📦</span> Amazon Adds</button>
+            <button id="addsWalmartBtn" class="drawer-btn"><span class="drawer-ico">🛒</span> Walmart Adds</button>
             <button id="openCalcBtn" class="drawer-btn"><span class="drawer-ico">💲</span> Cost Calculator</button>
             <hr class="drawer-sep">
             <button id="hotkeysBtn" class="drawer-btn"><span class="drawer-ico">⌨️</span> Hot Keys</button>

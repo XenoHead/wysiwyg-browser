@@ -297,6 +297,24 @@
     .lf-field input:focus,
     .lf-field textarea:focus,
     .lf-field select:focus { outline: 2px solid var(--wapi-blue-bg); outline-offset: 0; }
+    .sku-row { display: flex; align-items: stretch; gap: 6px; }
+    .sku-row input { flex: 1 1 auto; min-width: 0; }
+    .sku-btn {
+        flex: 0 0 auto;
+        padding: 0 10px;
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: bold;
+        border: 1px solid var(--wapi-panel-border);
+        border-radius: 4px;
+        background: var(--wapi-panel-bg);
+        color: var(--text-color);
+        cursor: pointer;
+    }
+    .sku-btn:hover { border-color: var(--wysiwyg-blue); }
+    .sku-btn:disabled { opacity: .55; cursor: default; }
+    [data-theme="dark"] .sku-btn { color: #e0e0e0; }
+    .lf-hint.error { color: var(--danger-color); }
     .lf-actions { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
     .lf-actions .submit-btn {
         padding: 7px 22px;
@@ -490,6 +508,19 @@
     var pendingByUpc = {};
     var currentUpc = "";
     var currentSeller = { found: false, item: null };
+    // Walmart Adds passes the SKU, the Discogs page currently open in the main
+    // WYSIWYG window, its barcode and its generated description through the URL.
+    var pendingSku = "";
+    var pendingDiscogsUrl = "";
+    var pendingUpc = "";
+    var pendingDescription = "";
+    try {
+        var pageParams = new URLSearchParams(location.search);
+        pendingSku = (pageParams.get('sku') || '').trim();
+        pendingDiscogsUrl = (pageParams.get('discogs') || '').trim();
+        pendingUpc = digitsOnly(pageParams.get('upc') || '');
+        pendingDescription = (pageParams.get('desc') || '').trim().slice(0, 4000);
+    } catch (e) { pendingSku = ""; pendingDiscogsUrl = ""; pendingUpc = ""; pendingDescription = ""; }
 
     function digitsOnly(s) { return (s || "").replace(/\D+/g, ""); }
 
@@ -659,9 +690,10 @@
         });
     }
 
-    function lfInput(label, name, value, cls, placeholder, mode) {
+    function lfInput(label, name, value, cls, placeholder, mode, type) {
         return '<label class="lf-field' + (cls ? ' ' + cls : '') + '"><span>' + esc(label) + '</span>' +
-               '<input type="text" name="' + esc(name) + '" value="' + esc(value == null ? '' : value) + '"' +
+               '<input type="' + esc(type || 'text') + '" name="' + esc(name) + '" value="' +
+               esc(value == null ? '' : value) + '"' +
                (mode ? ' inputmode="' + esc(mode) + '"' : '') +
                (placeholder ? ' placeholder="' + esc(placeholder) + '"' : '') +
                ' autocomplete="off" spellcheck="false"></label>';
@@ -685,6 +717,232 @@
                '<select name="' + esc(name) + '">' + opts + '</select></label>';
     }
 
+    // SKU box with the two lookup buttons pinned to its right.
+    function lfSku(label, name, value, placeholder) {
+        return '<label class="lf-field wide"><span>' + esc(label) + '</span>' +
+               '<div class="sku-row">' +
+                   '<input type="text" name="' + esc(name) + '" value="' +
+                   esc(value == null ? '' : value) + '"' +
+                   (placeholder ? ' placeholder="' + esc(placeholder) + '"' : '') +
+                   ' autocomplete="off" spellcheck="false">' +
+                   '<button type="button" class="sku-btn" data-sku-action="wysi-pull"' +
+                   ' title="Pull the SKU from the WYSIWYG Walmart Exporter and fill from Discogs">' +
+                   'WysiPull</button>' +
+                   '<button type="button" class="sku-btn" data-sku-action="discogs-search"' +
+                   ' title="Search Discogs using the text in this box">Search</button>' +
+               '</div></label>';
+    }
+
+    // Location tags come from the WalmartSheet app. They encode everything the
+    // create screen needs to derive: <box>-<lister><year>-<MMDD>-<format>-<condition>-<HHMM><flag>
+    // e.g. 8159-SC2026-1201-CASS-USED-1010
+    var SKU_FORMATS = {
+        CASS: 'Cassette Tape', CASSBOX: 'Cassette Tape',
+        CD: 'CD', CDBOX: 'CD', SACD: 'CD',
+        VINYL: 'Vinyl', VINYLBOX: 'Vinyl', LP: 'Vinyl',
+        MEDIABOX: 'Mixed Media',
+        DVD: 'DVD', DVDBOX: 'DVD',
+        BLUERAY: 'Blu-ray', BRBOX: 'Blu-ray',
+        VHS: 'VHS', VHSBOX: 'VHS',
+        REEL: 'Reel-to-Reel Tape', '8TRACK': '8-Track Cartridge'
+    };
+    var SKU_CONDITIONS = {
+        NEW: 'New', USED: 'Used', REFURB: 'Refurbished', REFURBISHED: 'Refurbished'
+    };
+    var MEDIA_FORMAT_OPTIONS = [
+        'Cassette Tape', 'CD', 'Vinyl', 'DVD', 'Blu-ray', 'VHS',
+        '8-Track Cartridge', 'Reel-to-Reel Tape', 'Mixed Media', 'Other'
+    ];
+
+    function parseLocationTag(raw) {
+        var tag = String(raw == null ? '' : raw).trim().toUpperCase();
+        if (!tag) { return null; }
+        var parts = tag.split('-').filter(function (p) { return p !== ''; });
+        var out = { sku: tag, box: null, lister: null, date: null, format: null, condition: null };
+        if (parts.length < 3) { return out; }
+        out.box = /^\d{3,6}$/.test(parts[0]) ? parts[0] : null;
+        var year = null;
+        var listerYear = /^([A-Z]{1,4})(\d{4})$/.exec(parts[1] || '');
+        if (listerYear) {
+            out.lister = listerYear[1];
+            year = listerYear[2];
+        } else if (/^\d{4}$/.test(parts[1] || '')) {
+            year = parts[1];
+        }
+        var monthDay = /^(\d{2})(\d{2})$/.exec(parts[2] || '');
+        if (monthDay && year) {
+            var month = parseInt(monthDay[1], 10);
+            var day = parseInt(monthDay[2], 10);
+            if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+                out.date = year + '-' + monthDay[1] + '-' + monthDay[2];
+            }
+        }
+        parts.slice(3).forEach(function (part) {
+            if (!out.format && SKU_FORMATS[part]) { out.format = SKU_FORMATS[part]; }
+            if (!out.condition && SKU_CONDITIONS[part]) { out.condition = SKU_CONDITIONS[part]; }
+        });
+        return out;
+    }
+
+    function setSelectValue(form, name, value) {
+        if (!value) { return; }
+        var select = form.querySelector('select[name="' + name + '"]');
+        if (!select) { return; }
+        for (var i = 0; i < select.options.length; i++) {
+            if (select.options[i].value === value) { select.value = value; return; }
+        }
+    }
+
+    function fillFromLocationTag(tagInput) {
+        var form = tagInput && tagInput.form;
+        if (!form) { return; }
+        var parsed = parseLocationTag(tagInput.value);
+        if (!parsed) { return; }
+        setSelectValue(form, 'condition', parsed.condition);
+        setSelectValue(form, 'mediaFormat', parsed.format);
+        var start = form.querySelector('[name="siteStartDate"]');
+        if (start && parsed.date) {
+            start.value = parsed.date;
+            start.setAttribute('value', parsed.date);
+        }
+        var hint = form.querySelector('.sku-hint');
+        if (hint) {
+            var bits = [];
+            if (parsed.box) { bits.push('box ' + parsed.box); }
+            if (parsed.lister) { bits.push('lister ' + parsed.lister); }
+            if (parsed.date) { bits.push('listed ' + parsed.date); }
+            if (parsed.format) { bits.push(parsed.format); }
+            if (parsed.condition) { bits.push(parsed.condition); }
+            hint.textContent = bits.length ? 'Matched location tag: ' + bits.join(' \u00b7 ') : '';
+            hint.classList.toggle('hidden', !bits.length);
+        }
+    }
+
+    function setFieldValue(form, name, value) {
+        if (value === null || value === undefined || value === '') { return; }
+        var el = form.querySelector('[name="' + name + '"]');
+        if (!el) { return; }
+        if (el.tagName === 'SELECT') {
+            for (var i = 0; i < el.options.length; i++) {
+                if (el.options[i].value === String(value)) { el.value = String(value); return; }
+            }
+            return;
+        }
+        el.value = value;
+    }
+
+    function applyLookupFields(form, fields, sku) {
+        var skuEl = form.querySelector('[name="sku"]');
+        if (skuEl && sku) {
+            skuEl.value = sku;
+            fillFromLocationTag(skuEl);
+        }
+        if (!fields) { return; }
+        if (fields.upc && input && !input.value) { input.value = fields.upc; }
+        Object.keys(fields).forEach(function (name) {
+            if (name !== 'sku') { setFieldValue(form, name, fields[name]); }
+        });
+    }
+
+    function skuNote(form, text, isError) {
+        var hint = form.querySelector('.sku-hint');
+        if (!hint) { return; }
+        hint.textContent = text || '';
+        hint.classList.toggle('hidden', !text);
+        hint.classList.toggle('error', !!isError);
+    }
+
+    // Applies the SKU handed over by the Walmart Adds menu, then runs the
+    // Discogs pull for it as soon as a form exists.
+    function applyPendingSku() {
+        if (!pendingSku) { return; }
+        var form = document.querySelector('#sellerBody form.lform');
+        if (!form) { return; }
+        var skuEl = form.querySelector('[name="sku"]');
+        if (!skuEl) { return; }
+        var sku = pendingSku;
+        var discogsUrl = pendingDiscogsUrl;
+        pendingSku = '';
+        skuEl.value = sku;
+        fillFromLocationTag(skuEl);
+        var btn = form.querySelector('.sku-btn[data-sku-action="wysi-pull"]');
+        if (btn) { runSkuAction(btn, sku, discogsUrl); }
+    }
+
+    function readClipboardText() {
+        if (!navigator.clipboard || !navigator.clipboard.readText) {
+            return Promise.resolve('');
+        }
+        return navigator.clipboard.readText().catch(function () { return ''; });
+    }
+
+    function runSkuAction(btn, forcedText, forcedUrl) {
+        var form = btn.form || btn.closest('form');
+        if (!form) { return; }
+        var skuEl = form.querySelector('[name="sku"]');
+        if (!skuEl) { return; }
+        var action = btn.getAttribute('data-sku-action');
+
+        if (action === 'discogs-search' && !String(skuEl.value || '').trim()) {
+            skuNote(form, 'Type a Discogs URL, release ID, barcode or artist/title first.', true);
+            skuEl.focus();
+            return;
+        }
+
+        btn.disabled = true;
+        skuNote(form, action === 'wysi-pull'
+            ? 'Reading the clipboard and pulling from WYSIWYG...'
+            : 'Searching Discogs...', false);
+
+        var request;
+        if (action === 'wysi-pull') {
+            // WYSIWYG's Copy SKU puts the location tag on the clipboard; the
+            // Walmart Adds menu passes it (and the open Discogs URL) straight
+            // through instead.
+            var clip = forcedText ? Promise.resolve(forcedText) : readClipboardText();
+            var targetUrl = forcedUrl || pendingDiscogsUrl || '';
+            request = clip.then(function (text) {
+                return fetch('/api/walmart-api/wysi-pull', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        text: text,
+                        discogsUrl: targetUrl,
+                        description: pendingDescription
+                    })
+                });
+            });
+        } else {
+            request = fetch('/api/walmart-api/discogs-search', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text: skuEl.value })
+            });
+        }
+
+        request.then(function (resp) {
+            return resp.json().then(function (body) { return { status: resp.status, body: body }; });
+        }).then(function (r) {
+            btn.disabled = false;
+            if (r.status >= 400 || !r.body || r.body.ok === false) {
+                skuNote(form, (r.body && (r.body.error || r.body.detail)) ||
+                        ('Lookup failed (' + r.status + ').'), true);
+                return;
+            }
+            applyLookupFields(form, r.body.fields || {}, r.body.sku || '');
+            var match = r.body.match || {};
+            var summary = [];
+            if (match.title) { summary.push(match.title); }
+            if (r.body.sku) { summary.push('SKU ' + r.body.sku); }
+            var text = summary.length ? 'Matched ' + summary.join(' \u00b7 ') : 'Fields filled.';
+            if (r.body.warnings && r.body.warnings.length) { text += ' ' + r.body.warnings.join(' '); }
+            skuNote(form, text, false);
+        }).catch(function () {
+            btn.disabled = false;
+            skuNote(form, 'Could not reach the server.', true);
+        });
+    }
+
     // A compact take on Walmart's item-setup screen: what MP_ITEM needs, nothing more.
     function itemForm(rec) {
         var items = (lastData && lastData.catalog && lastData.catalog.items) || [];
@@ -706,7 +964,7 @@
             '<div class="lf-section">' +
                 '<div class="lf-head">Offer</div>' +
                 '<div class="lf-grid">' +
-                    lfInput('SKU', 'sku', '', '', 'Your SKU') +
+                    lfInput('SKU', 'sku', '', '', 'Your SKU or location tag') +
                     lfInput('Selling Price (USD)', 'price', rec.price, '', '0.00', 'decimal') +
                     lfInput('Quantity', 'quantity', '1', '', '1', 'numeric') +
                     lfReadonly('UPC / GTIN-14', rec.gtin || gtin14(rec.upc)) +
@@ -719,35 +977,66 @@
     }
 
     // The "Create item" screen for a barcode Walmart does not carry.
-    // Required attributes only, in the order Seller Center asks them.
+    // Mirrors the fields Seller Center asks for, in the order it asks them.
+    function savedFeature(li, index) {
+        var key = 'keyFeature' + (index + 1);
+        if (li[key]) { return li[key]; }
+        var legacy = String(li.keyFeatures || '').split(/\r?\n/).filter(function (line) {
+            return line.trim() !== '';
+        });
+        return legacy[index] || '';
+    }
+
     function createForm(rec) {
         var li = (rec && rec.listing) || {};
         var ptype = li.productType || 'Music';
-        return '<form class="lform" data-kind="create" data-upc="' + esc(rec ? rec.upc : currentUpc) + '" novalidate>' +
+        var upc = rec ? rec.upc : currentUpc;
+        return '<form class="lform" data-kind="create" data-upc="' + esc(upc) + '" novalidate>' +
             '<div class="lf-section">' +
+                '<div class="lf-head">Item details</div>' +
                 '<div class="lf-grid single">' +
+                    lfReadonly('Product ID (UPC)', upc) +
+                    lfSku('SKU', 'sku', li.sku,
+                          'Scan or paste the location tag, e.g. 8159-SC2026-1201-CASS-USED-1010') +
+                    '<div class="lf-hint inline sku-hint hidden"></div>' +
                     lfInput('Product name', 'productName', li.productName) +
-                    lfTextarea('Description', 'description', li.description) +
+                    lfTextarea('Site description', 'description', li.description) +
+                    lfInput('Key Feature 1', 'keyFeature1', savedFeature(li, 0)) +
+                    lfInput('Key Feature 2', 'keyFeature2', savedFeature(li, 1)) +
+                    lfInput('Key Feature 3', 'keyFeature3', savedFeature(li, 2)) +
+                    lfInput('Brand name', 'brand', li.brand) +
+                    lfInput('MPN', 'manufacturerPartNumber', li.manufacturerPartNumber) +
+                    lfReadonly('Product type', ptype) +
                     lfInput('Main image URL', 'mainImageUrl', li.mainImageUrl, '', 'https://...') +
                     '<div class="lf-hint inline">JPG, JPEG, PNG, GIF or TIFF, 5 MB maximum, 1000 &times; 1000 px minimum.</div>' +
-                    lfInput('Product subcategory', 'productSubcategory', li.productSubcategory, '', 'e.g. Music / Vinyl Records') +
+                    lfInput('Product subcategory', 'productSubcategory', li.productSubcategory, '',
+                            'e.g. Music / Vinyl Records') +
                 '</div>' +
             '</div>' +
             '<div class="lf-section">' +
-                '<div class="lf-head">Required to list<span class="lf-meta">For ' + esc(ptype) +
-                    ' &middot; 4/24 attributes</span></div>' +
-                '<div class="lf-subhead">Product identifiers</div>' +
-                '<div class="lf-grid single">' +
-                    lfReadonly('Product type', ptype) +
-                    lfInput('MPN', 'manufacturerPartNumber', li.manufacturerPartNumber) +
-                '</div>' +
-                '<div class="lf-subhead">Brand info</div>' +
-                '<div class="lf-grid single">' + lfInput('Brand name', 'brand', li.brand) + '</div>' +
-                '<div class="lf-subhead">Fulfillment</div>' +
-                '<div class="lf-grid single">' +
-                    lfSelect('Fulfillment operation', 'fulfillmentOperation',
+                '<div class="lf-head">Offer</div>' +
+                '<div class="lf-grid">' +
+                    lfSelect('Fulfillment options', 'fulfillmentOperation',
                              ['Seller Fulfilled', 'Walmart Fulfilled'],
                              li.fulfillmentOperation || 'Seller Fulfilled') +
+                    lfSelect('Condition', 'condition', ['New', 'Refurbished', 'Used'],
+                             li.condition || 'New') +
+                    lfSelect('Media Format', 'mediaFormat', MEDIA_FORMAT_OPTIONS,
+                             li.mediaFormat || 'Cassette Tape') +
+                    lfInput('Selling Price (USD)', 'price', li.price, '', '0.00', 'decimal') +
+                    lfInput('Shipping Weight (lbs)', 'shippingWeight', li.shippingWeight, '', '1', 'decimal') +
+                    lfInput('Country of Origin - Substantial Transformation', 'countryOfOrigin',
+                            li.countryOfOrigin || 'United States', 'wide') +
+                    lfInput('Net Content (Measure)', 'netContent', li.netContent || '1', '', '1', 'decimal') +
+                    lfInput('Net Content Unit', 'netContentUnit', li.netContentUnit || 'Each') +
+                    lfInput('Site Start Date', 'siteStartDate', li.siteStartDate, '', '', '', 'date') +
+                '</div>' +
+                '<div class="lf-subhead">Attributes</div>' +
+                '<div class="lf-grid">' +
+                    lfSelect('Is Prop 65 Warning Required', 'prop65', ['No', 'Yes'], li.prop65 || 'No') +
+                    lfSelect('Has Written Warranty', 'writtenWarranty', ['No', 'Yes'],
+                             li.writtenWarranty || 'No') +
+                    lfSelect('Is Collectible', 'collectible', ['Yes', 'No'], li.collectible || 'Yes') +
                 '</div>' +
                 '<div class="lf-subhead">Certifications</div>' +
                 '<label class="lf-check"><input type="checkbox" name="certified"' +
@@ -799,6 +1088,7 @@
         var rows;
         if (rec.source === 'create') {
             rows = [
+                ['SKU', esc(li.sku)],
                 ['Product', esc(li.productName), 'name'],
                 ['Status', 'Draft &mdash; not submitted'],
                 ['Product type', esc(li.productType)],
@@ -806,6 +1096,14 @@
                 ['Brand', esc(li.brand)],
                 ['MPN', esc(li.manufacturerPartNumber)],
                 ['Fulfillment', esc(li.fulfillmentOperation)],
+                ['Condition', esc(li.condition)],
+                ['Price', li.price ? money(li.price, rec.currency || 'USD') : ''],
+                ['Shipping weight (lbs)', esc(li.shippingWeight)],
+                ['Country of origin', esc(li.countryOfOrigin)],
+                ['Net content', esc(li.netContent
+                    ? String(li.netContent) + (li.netContentUnit ? ' ' + li.netContentUnit : '')
+                    : '')],
+                ['Site start date', esc(li.siteStartDate)],
                 ['UPC', esc(rec.upc)],
                 ['Image', li.mainImageUrl
                     ? '<a href="' + esc(li.mainImageUrl) + '" target="_blank" rel="noopener">View image</a>'
@@ -875,11 +1173,13 @@
         if (code === 'new') {
             head.textContent = 'Create item';
             body.innerHTML = createForm(rec);
+            applyPendingSku();
             return;
         }
         if (rec) {
             head.textContent = 'Your listing';
             body.innerHTML = itemForm(rec);
+            applyPendingSku();
             return;
         }
         head.textContent = 'Your listing';
@@ -1040,8 +1340,28 @@
         else { submitListing(e.target); }
     });
 
+    // The SKU box takes a location tag and fills the fields the tag encodes.
+    $('sellerBody').addEventListener('input', function (e) {
+        if (e.target && e.target.name === 'sku') { fillFromLocationTag(e.target); }
+    });
+    $('sellerBody').addEventListener('change', function (e) {
+        if (!e.target || e.target.name !== 'sku') { return; }
+        var tag = String(e.target.value || '').trim();
+        if (/^\d{3,6}-[A-Za-z]{1,4}\d{4}-/.test(tag)) { e.target.value = tag.toUpperCase(); }
+        fillFromLocationTag(e.target);
+    });
+    $('sellerBody').addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' || !e.target || e.target.name !== 'sku') { return; }
+        e.preventDefault();
+        var form = e.target.closest('form');
+        var btn = form && form.querySelector('.sku-btn[data-sku-action="discogs-search"]');
+        if (btn) { runSkuAction(btn); }
+    });
+
     // Edit reopens the create screen with the saved values filled in.
     $('sellerBody').addEventListener('click', function (e) {
+        var skuBtn = e.target.closest('.sku-btn');
+        if (skuBtn) { e.preventDefault(); runSkuAction(skuBtn); return; }
         var btn = e.target.closest('.edit-btn');
         if (!btn) { return; }
         var rec = pendingFor(btn.getAttribute('data-upc'));
@@ -1066,6 +1386,11 @@
         lookup(input.value);
     });
 
+    if (pendingUpc) {
+        input.value = pendingUpc;
+        lastAutoValue = pendingUpc;
+        lookup(pendingUpc);
+    }
     input.focus();
 })();
 </script>

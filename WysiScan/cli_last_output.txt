@@ -1,35 +1,35 @@
 Release:
-Band Name: Hank Williams, Jr.
-Album Name: Hank Williams, Jr.'s Greatest Hits
-Release Date: 1982
-Label: Elektra / Curb Records
-Catalogue Number: E4-60193
+Band/Artist: Hiroshima
+Album Title: Hiroshima
+Release Date: 1979
+Label: Arista / BMG Special Products
+Catalog Number: 755174692345
 
 Tracks:
-A1: Family Tradition
-A2: Whiskey Bent And Hell Bound
-A3: Women I've Never Had
-A4: Old Habits
-A5: Kaw-Liga
-B1: Dixie On My Mind
-B2: Texas Women
-B3: The American Dream
-B4: A Country Boy Can Survive
-B5: All My Rowdy Friends (Have Settled Down)
+A1: Lion Dance
+A2: Roomful Of Mirrors
+A3: Kokoro
+A4: Long Time Love
+B1: Da-Da
+B2: Never, Ever
+B3: Holidays
+B4: Taiko Song
 
 Extra:
-Produced By: Jimmy Bowen
-Phonographic Copyright: ℗ & © 1982 Elektra/Asylum Records For The United States And WEA International Inc. For The World Outside Of The United States
-Company: A Division Of Warner Communications Inc.
-Manufactured By: Columbia House Under License
+Phonographic Copyright: ℗ 1979 Arista Records, Inc.
+Copyright: © 1979 Arista Records, Inc.
+Trademark Text: The BMG Logo Is A Trademark Of BMG Music.
+Manufactured By: BMG Special Products, A Unit Of BMG Music.
 Printed In: U.S.A.
-Audio Format: Dolby System
+Website: www.click2music.com/sp
+Website: www.arista.com
+Barcode: 7 55174 69234 5
 
 Media Description:
-Shell Type/Style: Cassette Shell
+Shell Type/Style: Clear Shell
 Shell Texture: Smooth
-Timing Window: 100 50 0
-Shell Color: Off-White
-Ink Color: Black
+Timing Window: Hatch Marks
+Shell Color: Clear / Black Slipsheet
+Ink Color: White
 Binding: Sonic Weld
 Stamps: None

@@ -201,9 +201,147 @@ function findAmazonAddWindow(callback) {
     });
 }
 
+// --- Send to Amazon Add also feeds WYSIWYG --------------------------------
+// The WalmartAPI server reads the Discogs listing with our token, so the
+// extension gets price, UPC, public comments, location (SKU) and the media /
+// sleeve condition grades without scraping DOM. Those fill the main WYSIWYG
+// form, and the listing URL is scraped there as well.
+const WALMART_API = "http://127.0.0.1:8009";
+
+function fetchListingInfo(discogsUrl) {
+    return fetch(WALMART_API + "/api/walmart-api/listing-info", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: discogsUrl })
+    }).then(r => r.json()).catch(() => null);
+}
+
+function buildTitleBar(fields) {
+    const bits = [];
+    if (fields.artist && fields.title) bits.push(fields.artist + " - " + fields.title);
+    else if (fields.title || fields.productName) bits.push(fields.title || fields.productName);
+    if (fields.upc) bits.push(fields.upc);
+    let title = bits.join(" - ");
+    if (fields.price) title += " -$" + fields.price;
+    return title;
+}
+
+// Runs inside the app tab (MAIN world, so the page's own functions are visible).
+function fillWysiwygFields(data) {
+    const setValue = (id, value) => {
+        if (!value) return;
+        const el = document.getElementById(id);
+        if (!el || el.value === value) return;
+        el.value = value;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const apply = () => {
+        setValue('lookupUPC', data.upc);
+        setValue('outputSku', data.sku);
+        setValue('outputDesc', data.description);
+        setValue('conditionOfMedia', data.mediaCondition);
+        setValue('sleeveCondition', data.sleeveCondition);
+        if (data.mediaModifier !== undefined && data.mediaModifier !== null) {
+            const radio = document.querySelector(
+                'input[name="media_modifier"][value="' + data.mediaModifier + '"]'
+            );
+            if (radio && !radio.checked) {
+                radio.checked = true;
+                radio.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        }
+        if (data.titleBar) {
+            if (typeof window.setCurrentItem === 'function') {
+                window.setCurrentItem(data.titleBar);
+            } else {
+                const bar = document.getElementById('currentItem');
+                if (bar) { bar.textContent = data.titleBar; bar.style.opacity = '1'; }
+            }
+            try {
+                localStorage.setItem('wysiwyg_current_barcode', data.upc || '');
+                localStorage.setItem('wysiwyg_current_price', data.price || '');
+            } catch (e) { /* ignore */ }
+        }
+    };
+
+    // Auto Generate rewrites SKU/Desc after a scrape, so keep re-applying for a
+    // short window and hook the generator itself.
+    const until = Date.now() + 12000;
+    window.__wysiwygListingFill = { apply: apply, until: until };
+    if (!window.__wysiwygListingFillWrapped &&
+        typeof window.generateListingData === 'function') {
+        const original = window.generateListingData;
+        window.generateListingData = function () {
+            const out = original.apply(this, arguments);
+            const state = window.__wysiwygListingFill;
+            if (state && Date.now() < state.until) { setTimeout(state.apply, 80); }
+            return out;
+        };
+        window.__wysiwygListingFillWrapped = true;
+    }
+
+    const start = () => {
+        apply();
+        const timer = setInterval(() => {
+            apply();
+            if (Date.now() > until) { clearInterval(timer); }
+        }, 500);
+    };
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', start, { once: true });
+    } else {
+        start();
+    }
+}
+
+function inject(tabId, func, args, world) {
+    const details = { target: { tabId: tabId }, func: func, args: args };
+    if (world) { details.world = world; }
+    chrome.scripting.executeScript(details)
+        .catch(e => console.warn("WYSIWYG Extension: inject failed:", e));
+}
+
+function sendAndFillWysiwyg(discogsUrl, fields) {
+    const openFill = (tabId) => inject(tabId, fillWysiwygFields, [fields], "MAIN");
+    const openScrape = (tabId) => inject(tabId, triggerScrape, [discogsUrl]);
+
+    fetch('http://127.0.0.1:8008/api/extension-scrape', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: discogsUrl })
+    })
+        .then(r => { if (!r.ok) throw new Error("no listener"); })
+        .then(() => {
+            // Browser mode: SSE handed the URL to the open tab; only fill it.
+            findAppTab((tab) => { if (tab) openFill(tab.id); });
+        })
+        .catch(() => {
+            // No app tab listening: drive the tab directly (and open it).
+            findAppTab((tab) => {
+                if (tab) { openScrape(tab.id); openFill(tab.id); return; }
+                chrome.tabs.create({ url: "http://127.0.0.1:8008/" }, (newTab) => {
+                    chrome.tabs.onUpdated.addListener(function listener(tabId, changeInfo) {
+                        if (tabId === newTab.id && changeInfo.status === 'complete') {
+                            chrome.tabs.onUpdated.removeListener(listener);
+                            setTimeout(() => { openScrape(newTab.id); openFill(newTab.id); }, 600);
+                        }
+                    });
+                });
+            });
+        });
+}
+
 function openAmazonAdd(discogsUrl, tab) {
     const target = AMAZON_ADD_PAGE + "?url=" + encodeURIComponent(discogsUrl);
     copyToClipboard(discogsUrl, tab && tab.id);
+
+    // Also send the page to WYSIWYG and fill its boxes from the listing.
+    fetchListingInfo(discogsUrl).then((body) => {
+        const fields = body && body.ok && body.fields ? body.fields : {};
+        fields.titleBar = buildTitleBar(fields);
+        sendAndFillWysiwyg(discogsUrl, fields);
+    });
 
     findAmazonAddWindow((win, existing) => {
         if (win && existing) {
